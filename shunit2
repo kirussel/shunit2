@@ -43,11 +43,13 @@ if ${__SHUNIT_BUILTIN} [ "`echo -e test`" = '-e test' ]; then
   __SHUNIT_CMD_ECHO_ESC='echo'
 fi
 
-# Determine if `date` supports nanosecond resolution.
-__SHUNIT_CMD_DATE_SECONDS='date +%s.%N'
-if ${__SHUNIT_BUILTIN} [ "`date +%N`" = '%N' ]; then
-  __SHUNIT_CMD_DATE_SECONDS='date +%s'
-fi
+# Determine if `date` supports nanosecond resolution. `date +%N` prints digits
+# if it does (GNU, recent macOS); others print `%N`, `N` or (busybox) nothing.
+__SHUNIT_CMD_DATE_SECONDS='date +%s'
+case "$(date +%N)" in
+  ''|*[!0-9]*) ;;
+  *) __SHUNIT_CMD_DATE_SECONDS='date +%s.%N' ;;
+esac
 
 # Determine `bc` command.
 __SHUNIT_CMD_BC='bc'
