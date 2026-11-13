@@ -24,13 +24,15 @@ commonRunAndCheck() {
   _common_test_should_succeed=true
   _common_test_succeed=true
 
-  _common_testStartSeconds="$(${__SHUNIT_CMD_DATE_SECONDS} -u)"
+  # No options after `+format`: BSD `date` rejects them (L007).
+  _common_testStartStamp="$(date -u '+%Y-%m-%dT%H:%M:%S+0000')"
+  _common_testStartSeconds="$(${__SHUNIT_CMD_DATE_SECONDS})"
 
   ( th_execShell "${unittestF}" -- "--output-junit-xml=${currentXmlF}" >"${stdoutF}" 2>"${stderrF}" ) || {
     _common_test_succeed=false
   }
 
-  _common_testEndSeconds="$(${__SHUNIT_CMD_DATE_SECONDS} -u)"
+  _common_testEndSeconds="$(${__SHUNIT_CMD_DATE_SECONDS})"
   _common_testDuration="$(${__SHUNIT_CMD_CALC} "${_common_testEndSeconds}" - "${_common_testStartSeconds}")"
 
   assertEquals "Test exit status" "${_common_test_should_succeed}" "${_common_test_succeed}"
@@ -119,7 +121,17 @@ commonCompareTimes() {
 }
 
 testTimeStamp() {
+  _test_setUpStampF="${SHUNIT_TMPDIR}/setup_stamp"
+
+  # The time zone is far from UTC, so a local time is caught on a UTC machine.
+  # oneTimeSetUp() notes the latest valid start time, then waits, so a time
+  # taken later in the run is caught.
   sed 's/^#//' >"${unittestF}" <<EOF
+#TZ='XXX+11'; export TZ
+#oneTimeSetUp() {
+#  date -u '+%Y-%m-%dT%H:%M:%S+0000' >'${_test_setUpStampF}'
+#  sleep 2
+#}
 #testSuccess() {
 #  assertEquals 1 1
 #}
@@ -140,26 +152,19 @@ EOF
       print
     }' "${currentXmlF}")"
 
-  _test_timestampFormat="%Y-%m-%dT%H:%M:%S%z"
-
-  if date -D "${_test_timestampFormat}" > /dev/null 2>&1; then
-    # BusyBox date tool does not support the ISO 8601 input, but support the input format.
-    _test_xmlStartSeconds="$(${__SHUNIT_CMD_DATE_SECONDS} -D "${_test_timestampFormat}" -d "${_test_timestamp}" -u)"
-  else
-    _test_xmlStartSeconds="$(${__SHUNIT_CMD_DATE_SECONDS} -d "${_test_timestamp}" -u)"
-  fi
-
-  # XML timestamp has no sub-second precision.
-  _test_startComparison="$(${__SHUNIT_CMD_CALC} "${_test_xmlStartSeconds}" - "${_common_testStartSeconds%.*}")"
-  _test_endComparison="$(${__SHUNIT_CMD_CALC} "${_common_testEndSeconds}" - "${_test_xmlStartSeconds}")"
-
-  _test_startComparison="$(${__SHUNIT_CMD_CALC} "${_test_startComparison}" ">=" "0")"
-  _test_endComparison="$(${__SHUNIT_CMD_CALC} "${_test_endComparison}" ">=" "0")"
-
-  # shellcheck disable=SC2016
-  assertTrue 'XML timestamp is so early' '[ "${_test_startComparison}" -gt 0 ]'
-  # shellcheck disable=SC2016
-  assertTrue 'XML timestamp is so late' '[ "${_test_endComparison}" -gt 0 ]'
+  # Parsing the timestamp back needs `date -d` or `-D`, which BSD `date` lacks
+  # (L007). All three stamps are UTC in the same format, so their digits have
+  # equal width and compare in time order (as strings in awk).
+  assertNotNull 'XML timestamp is empty' "${_test_timestamp}"
+  _test_order="$(echo "${_common_testStartStamp} ${_test_timestamp} \
+$(cat "${_test_setUpStampF}")" |awk '{
+    for (i = 1; i <= 3; i++) gsub(/[^0-9]/, "", $i)
+    if ($1 > $2) print "early"; else if ($2 > $3) print "late"; else print "ok"
+  }')"
+  assertNotEquals 'XML timestamp is so early' 'early' "${_test_order}"
+  assertNotEquals 'XML timestamp is so late' 'late' "${_test_order}"
+  assertEquals 'XML timestamp order' 'ok' "${_test_order}"
+  unset _test_timestamp _test_order _test_setUpStampF
 }
 
 testSingleTimePeriod() {

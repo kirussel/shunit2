@@ -216,6 +216,7 @@ __shunit_junitXmlCurrentTestCaseErrors=''  # Current test case error info in the
 
 # Time variables
 __shunit_startSuiteTime=''  # When the suite execution was started
+__shunit_startSuiteTimestamp=''  # Same, as ISO 8601 UTC for JUnit XML
 __shunit_endSuiteTime=''  # When the suite execution ended
 __shunit_startCaseTime=''  # When the case execution was started
 __shunit_endCaseTime=''  # When the case execution ended
@@ -1322,15 +1323,12 @@ _shunit_generateReport() {
     # Calculate total execution time in seconds.
     _shunit_suite_execution_time_=`"${__SHUNIT_CMD_CALC}" "${__shunit_endSuiteTime}" - "${__shunit_startSuiteTime}"`
 
-    # Generate a ISO-8601 compliant date.
-    _shunit_suite_start_time_preformatted_=`date -u '+%Y-%m-%dT%H:%M:%S%z' -d "@${__shunit_startSuiteTime}"`
-
     echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <testsuite
   failures=\"${__shunit_testsFailed}\"
   name=\"${__shunit_xmlSuiteName}\"
   tests=\"${__shunit_testsTotal}\"
-  timestamp=\"${_shunit_suite_start_time_preformatted_}\"
+  timestamp=\"${__shunit_startSuiteTimestamp}\"
   ${_shunit_suite_execution_time_:+"time=\"${_shunit_suite_execution_time_}\""}
   assertions=\"${__shunit_assertsTotal}\"
 >${__shunit_junitXmlTestCases}
@@ -1357,7 +1355,7 @@ _shunit_generateReport() {
   ${__SHUNIT_CMD_ECHO_ESC} "${_shunit_msg_}"
   __shunit_reportGenerated=${SHUNIT_TRUE}
 
-  unset _shunit_msg_ _shunit_ok_ _shunit_suite_execution_time_ _shunit_suite_start_time_preformatted_
+  unset _shunit_msg_ _shunit_ok_ _shunit_suite_execution_time_
 }
 
 # Test for whether a function should be skipped.
@@ -1538,6 +1536,10 @@ fi
 _shunit_configureColor "${SHUNIT_COLOR}"
 
 __shunit_startSuiteTime=`${__SHUNIT_CMD_DATE_SECONDS}`
+# ISO 8601 start time for JUnit XML. `-d` and `%z` are not portable (L007), so
+# take it now, in UTC. A failure must not end a `set -e` run.
+__shunit_startSuiteTimestamp=$(date -u '+%Y-%m-%dT%H:%M:%S+0000') || \
+    __shunit_startSuiteTimestamp=''
 
 # Execute the oneTimeSetUp function (if it exists).
 if ! oneTimeSetUp; then
