@@ -64,9 +64,9 @@ commonCompareTimes() {
   fi
 
   _common_executionTimeChecker="$(awk \
-    -v externTestDuration="${_common_testDurationPatched}" \
-    -v outerZero="${_common_outerZero}" \
-    -v innerZero="${_common_innerZero}" '
+      -v externTestDuration="${_common_testDurationPatched}" \
+      -v outerZero="${_common_outerZero}" \
+      -v innerZero="${_common_innerZero}" '
   BEGIN {
     sumStamps = 0
     isTotalGiven = 0
@@ -118,6 +118,7 @@ commonCompareTimes() {
     }
   }
 ' "${currentXmlF}")"
+  unset _common_outerZero
 }
 
 testTimeStamp() {
@@ -271,13 +272,15 @@ EOF
       }
     }' "${currentXmlF}")"
   assertEquals 'Must have tests of 2 and 3 seconds duration' \
-    'OK' "${_test_sleeps}"
+      'OK' "${_test_sleeps}"
   unset _test_sleeps
 }
 
+###
+# Nanoseconds are used only if `date +%N` prints digits (L005). Without them,
+# busybox prints an empty line and others print `N` or `%N`.
+###
 testDateNanoseconds() {
-  # `date +%N` output without nanoseconds: busybox prints an empty line (L005),
-  # others print `N` or `%N`. Digits must still select nanoseconds.
   for _test_n in '' 'N' '%N' '123456789'; do
     _test_cmd='date +%s'
     [ "${_test_n}" = '123456789' ] && _test_cmd='date +%s.%N'
@@ -299,7 +302,7 @@ EOF
     commonRunAndCheck
 
     assertEquals "date command for %N='${_test_n}'" "${_test_cmd}" \
-      "$(sed -n 's/^date_cmd://p' "${stdoutF}")"
+        "$(sed -n 's/^date_cmd://p' "${stdoutF}")"
   done
   unset _test_n _test_cmd
 }
