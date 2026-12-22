@@ -87,6 +87,22 @@ th_execShell() {
   exec ${TH_SHELL} "$@"
 }
 
+# Check whether a `date` clock has sub-second resolution (L005).
+#
+# GNU `date +%N` prints digits. Other `date`s print `%N`, `N` or (busybox)
+# nothing, and shUnit2 then times tests in whole seconds.
+#
+# Args:
+#   $1: string: output of `date +%N`
+# Returns:
+#   0 if the output is all digits, 1 otherwise
+th_isNanoseconds() {
+  case "$1" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+
 th_oneTimeSetUp() {
   # These files will be cleaned up automatically by shUnit2.
   stdoutF="${SHUNIT_TMPDIR}/stdout"
