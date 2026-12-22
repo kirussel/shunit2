@@ -95,7 +95,7 @@ th_execShell() {
 # Args:
 #   $1: string: output of `date +%N`
 # Returns:
-#   0 if the output is all digits, 1 otherwise
+#   integer: 0 if the output is all digits, 1 otherwise
 th_isNanoseconds() {
   case "$1" in
     ''|*[!0-9]*) return 1 ;;

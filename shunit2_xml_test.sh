@@ -46,11 +46,14 @@ commonRunAndCheck() {
     th_showOutput
   fi
 
-  # Patch time & timestamp attribute to the magic number constant.
-  sed -i \
-    -e 's/time="[0-9]*\(.[0-9]*\)\?"/time="42.25"/g' \
-    -e 's/timestamp="[-0-9+T:]*"/timestamp="1983-10-27T03:36:45+0000"/g' \
-    "${currentXmlF}"
+  # Patch time & timestamp attribute to the magic number constant. No `sed -i`
+  # or `\?`: BSD `sed` has neither (L007). An empty timestamp is not patched.
+  _common_stamp='timestamp="1983-10-27T03:36:45+0000"'
+  sed \
+      -e 's/time="[0-9][0-9.]*"/time="42.25"/g' \
+      -e "s/timestamp=\"[-0-9+T:][-0-9+T:]*\"/${_common_stamp}/g" \
+      "${currentXmlF}" >"${currentXmlF}.patched"
+  mv "${currentXmlF}.patched" "${currentXmlF}"
 
   if ! diff "${idealXmlF}" "${currentXmlF}" >/dev/null; then
     fail 'XML output is not equal'
@@ -61,6 +64,7 @@ commonRunAndCheck() {
     cat "${currentXmlF}" >&2
     echo '<<< Actual' >&2
   fi
+  unset _common_stamp
 }
 
 ###
@@ -360,11 +364,72 @@ EOF
   commonRunAndCheck "--suite-name=Custom name with spaces & some special chars!"
 }
 
+###
+# Timestamp with a BSD-like `date` (L007).
+###
+testTimestampWithoutDateD() {
+  # BSD `date` has no `-d`.
+  sed 's/^#//' >"${unittestF}" <<EOF
+#date() {
+#  for _date_arg in "\$@"; do
+#    case "\${_date_arg}" in
+#      -d) echo 'date: illegal option -- d' >&2; return 1 ;;
+#    esac
+#  done
+#  command date "\$@"
+#}
+#testSuccess() {
+#  assertEquals 1 1
+#}
+#SHUNIT_COLOR='none'
+#. ${TH_SHUNIT}
+EOF
+
+  ( th_execShell "${unittestF}" -- "--output-junit-xml=${currentXmlF}" \
+      >"${stdoutF}" 2>"${stderrF}" )
+  assertEquals 'exit status' 0 $?
+
+  _test_stamp='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+  _test_stamp="${_test_stamp}T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]+0000"
+  assertEquals 'timestamp' 1 \
+      "$(grep -c "^  timestamp=\"${_test_stamp}\"\$" "${currentXmlF}")"
+  unset _test_stamp
+}
+
+###
+# A `date` that fails with `-u` must not end a `set -e` run (L007).
+###
+testDateFailureWithSetE() {
+  sed 's/^#//' >"${unittestF}" <<EOF
+#set -e
+#date() {
+#  case "\$1" in
+#    -u) return 1 ;;
+#  esac
+#  command date "\$@"
+#}
+#testSuccess() {
+#  assertEquals 1 1
+#}
+#SHUNIT_COLOR='none'
+#. ${TH_SHUNIT}
+EOF
+
+  ( th_execShell "${unittestF}" >"${stdoutF}" 2>"${stderrF}" )
+  assertEquals 'exit status' 0 $?
+  assertEquals 'tests run' 1 "$(grep -c '^Ran 1 test' "${stdoutF}")"
+}
+
 oneTimeSetUp() {
   th_oneTimeSetUp
   unittestF="${SHUNIT_TMPDIR}/unittest"
   idealXmlF="${SHUNIT_TMPDIR}/ideal.xml"
   currentXmlF="${SHUNIT_TMPDIR}/current.xml"
+}
+
+# Remove the last test's XML, so that a run that writes none can't pass.
+setUp() {
+  rm -f "${currentXmlF}"
 }
 
 # Load and run shunit2.
